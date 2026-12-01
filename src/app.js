@@ -10,5 +10,5 @@ app.use(express.json())
 app.use(cookieParser());
 app.use("/api/auth", authRouter);
 app.use("/api/account",newAccountRouter);
-app.use("api/tranaction",transactionRouter);
+app.use("/api/transaction",transactionRouter);
 module.exports = app;

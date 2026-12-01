@@ -2,16 +2,15 @@ const mongoose = require("mongoose")
 
 const transactionSchema = new mongoose.Schema({
     fromAccount:{
-        type:mongoose.Schema.type.ObjectId,
-        ref:"account",
+        type:mongoose.Schema.Types.ObjectId,
+        ref:"Account",
         required:[true,"Transaction must be associate with from account"],
         index:true
-
     },
     toAccount:{
-        type:mongoose.Schema.type.ObjectId,
-        ref:"account",
-        required:[true,"Transaction must be associate with from account"],
+        type:mongoose.Schema.Types.ObjectId,
+        ref:"Account",
+        required:[true,"Transaction must be associated with a destination account"],
         index:true
     },
     status:{
@@ -22,7 +21,7 @@ const transactionSchema = new mongoose.Schema({
     amount:{
         type:Number,
         required:[true,"Amount to be given for the transaction"],
-        min:[0,"Amount must be greater than 0"]
+        min:[Number.MIN_VALUE,"Amount must be greater than 0"]
     },
     idempotencyKey:{
         type:String,
