@@ -8,7 +8,7 @@ const router = require('express').Router();
  * -Create a new transaction
 */
 
-router.post("/",authMiddleware.authSystemUserMiddleware,transactionController.createTransaction)
+router.post("/",authMiddleware.authMiddleware,transactionController.createTransaction)
 /**
  * - POST /api/transaction/system/initialFunds
 */

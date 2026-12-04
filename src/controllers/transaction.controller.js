@@ -3,6 +3,7 @@ const ledgerModel = require('../models/ledger.model');
 const userModel = require('../models/user.model');
 const mongoose = require('mongoose')
 const emailService = require('../services/email.service');
+const accountModel = require('../models/account.model');
 
 
 /**
@@ -88,10 +89,69 @@ async function createInitialFundsTransaction(req,res){
 }
 async function createTransaction(req, res) {
 
+    
     const {fromAccount,toAccount,amount,idempotencyKey} = req.body;
+    if (!fromAccount || !toAccount || !amount || !idempotencyKey) {
+        return res.status(400).json({
+            message: "fromAccount, toAccount, amount, and idempotencyKey are required"
+        });
+    }
+
+    fromUserAccount  = await accountModel.findOne({
+        user:user._id
+    })
+    toUserAccount  = await accountModel.findOne({
+        user:user._id
+    })
     
-    
-}
+    if (!fromUserAccount || !toUserAccount) {
+        return res.status(400).json({
+            message: " fromAccount or toAccount not exist"
+        });
+    }
+
+
+    const session = await mongoose.startSession()
+    session.startTransaction() 
+    let transaction;
+
+    try {
+        [transaction] = await transactionModel.create([{
+            fromAccount: fromAccount,
+            toAccount: toAccount,
+            amount: amount,
+            idempotencyKey: idempotencyKey,
+            status: "PENDING"
+        }],{session})
+        const debitLedgerEntry = await ledgerModel.create([{
+            account: fromAccount,
+            amount: amount,
+            type: "DEBIT",
+            transaction: transaction._id
+        }],{session});
+        const creditLedgerEntry = await ledgerModel.create([{
+            account: toAccount,
+            amount: amount,
+            type: "CREDIT",
+            transaction: transaction._id
+        }],{session});
+        transaction.status = "COMPLETED"
+        await transaction.save({session});
+    } catch (error) {
+        await session.abortTransaction();
+        return res.status(500).json({
+            message: error.message
+        });
+    }finally{
+        await session.endSession();
+    }
+    return res.status(201).json({
+        message: "Transaction created successfully",
+        transaction: transaction
+    });
+
+    }
+
 
 module.exports  = {
     createInitialFundsTransaction,

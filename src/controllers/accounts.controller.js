@@ -11,4 +11,10 @@ async function  createAccountController(req,res){
         account
     })
 }
-module.exports = {createAccountController}
+async function getAllUserAccountsController(req,res){
+    const accounts = await accountModel.find({user:req.user._id})
+    return res.status(200).json({
+        accounts
+    })
+}
+module.exports = {createAccountController,getAllUserAccountsController}
