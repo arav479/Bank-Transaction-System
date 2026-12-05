@@ -89,7 +89,9 @@ async function createInitialFundsTransaction(req,res){
 }
 async function createTransaction(req, res) {
 
-    
+    /**
+     * 1. Validate request
+    */
     const {fromAccount,toAccount,amount,idempotencyKey} = req.body;
     if (!fromAccount || !toAccount || !amount || !idempotencyKey) {
         return res.status(400).json({
@@ -98,10 +100,10 @@ async function createTransaction(req, res) {
     }
 
     fromUserAccount  = await accountModel.findOne({
-        user:user._id
+        _id: fromAccount
     })
     toUserAccount  = await accountModel.findOne({
-        user:user._id
+        _id: toAccount
     })
     
     if (!fromUserAccount || !toUserAccount) {
@@ -110,12 +112,62 @@ async function createTransaction(req, res) {
         });
     }
 
-
+    /**
+     * 2. Validate idempotency key
+    */
+    const isTransactionAlreadyExists  = await transactionModel.findOne({idempotencyKey: idempotencyKey})
+    if (isTransactionAlreadyExists) {
+        if (isTransactionAlreadyExists.status === "COMPLETED") {    
+            return res.status(200).json({
+                message: "Transaction with this idempotency key already exists",
+                transaction: isTransactionAlreadyExists
+            });
+        }
+        if(isTransactionAlreadyExists.status === "PENDING"){
+            return res.status(200).json({
+                message : "Transaction is still pending, please wait for it to complete",
+                transaction : isTransactionAlreadyExists
+            })
+        }
+        if(isTransactionAlreadyExists.status === "FAILED"){
+            return res.status(500).json({
+                message : "Transaction with this idempotency key has failed, please try again",
+                transaction : isTransactionAlreadyExists
+            })
+        }
+        if(isTransactionAlreadyExists.status === "REVERSED"){
+            return res.status(500).json({
+                message : "Transaction with this idempotency key has been reversed, please try again",
+                transaction : isTransactionAlreadyExists
+            })
+        }
+    }
+    /**
+     * 3. Check account status
+    */
+    if(fromUserAccount.status !== "ACTIVE" || toUserAccount.status !== "ACTIVE"){
+        return res.status(400).json({
+            message: "fromAccount or toAccount is not active"
+        });
+    }
+    /**
+     * 4. Derive sender balance from ledger
+    */
+    const fromAccountBalance = await fromUserAccount.getBalance()
+    if (fromAccountBalance < amount) {
+        return res.status(400).json({
+            message: `Insufficient balance in fromAccount current balance ${fromAccountBalance} and requested amount ${amount}`
+        });
+    }
+    
     const session = await mongoose.startSession()
     session.startTransaction() 
     let transaction;
 
     try {
+        /**
+        * 5. Create transaction (PENDING)
+        */
         [transaction] = await transactionModel.create([{
             fromAccount: fromAccount,
             toAccount: toAccount,
@@ -123,6 +175,10 @@ async function createTransaction(req, res) {
             idempotencyKey: idempotencyKey,
             status: "PENDING"
         }],{session})
+        /**
+         * 6. Create DEBIT ledger entry
+         * 7. Create CREDIT ledger entry
+        */
         const debitLedgerEntry = await ledgerModel.create([{
             account: fromAccount,
             amount: amount,
@@ -135,24 +191,37 @@ async function createTransaction(req, res) {
             type: "CREDIT",
             transaction: transaction._id
         }],{session});
+        /**
+         * 8. Mark transaction COMPLETED
+        */
         transaction.status = "COMPLETED"
+        /**
+         * 9. Commit MongoDB session
+        */
         await transaction.save({session});
+        await session.commitTransaction()
     } catch (error) {
         await session.abortTransaction();
+        /**
+         * 10. Send failure email notification
+        */
+        emailService.sendTransactionfailNotificationMail(req.user.email, req.user.name, amount, toAccount)
         return res.status(500).json({
             message: error.message
         });
     }finally{
         await session.endSession();
     }
+    /**
+    * 10. Send success email notification
+    */
+    emailService.sendTransactionNotificationMail(req.user.email, req.user.name, amount, toAccount)
     return res.status(201).json({
         message: "Transaction created successfully",
         transaction: transaction
     });
 
     }
-
-
 module.exports  = {
     createInitialFundsTransaction,
     createTransaction

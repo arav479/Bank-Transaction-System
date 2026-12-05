@@ -1,6 +1,7 @@
 const userModel = require("../models/user.model")
 const jwt = require("jsonwebtoken")
 const emailService = require("../services/email.service")
+const tokenBlacklistModel = require("../models/blacklist.model")
 /**
 *    -Register controller
 *   -POST /api/auth/register
@@ -62,7 +63,22 @@ async function userLoginController(req,res){
         token
     }) 
 }
+async function userLogoutController(req,res){
+    header  = req.headers.authorization
+    const token  = req.cookies?.token || header?.split(" ")[1]
+    if(!token){
+        return res.status(200).json({
+            message:"User already logged out"
+        })
+    }
+    res.clearCookie("token")
+    await tokenBlacklistModel.create({token:token})
+    return res.status(200).json({
+        message:"User logged out successfully"
+    })
+}
 module.exports = {
     userRegisterController,
-    userLoginController
+    userLoginController,
+    userLogoutController
 }
