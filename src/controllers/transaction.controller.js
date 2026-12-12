@@ -30,11 +30,10 @@ async function createInitialFundsTransaction(req,res){
             message :"to Account , amount ,idempotency key are required"
         })
     }
-
-    const fromAccount  = await userModel.findOne({
-        systemUser : true,
-        user:req.user_id
+    if (!req.user.systemUser) return res.status(403).json({
+        message :"You are not authorized to perform this action"
     })
+    const fromAccount = await accountModel.findOne({ user: req.user._id })
     console.log("fromAccount",fromAccount)
     if(!fromAccount){
         return res.status(401).json({
@@ -98,17 +97,22 @@ async function createTransaction(req, res) {
             message: "fromAccount, toAccount, amount, and idempotencyKey are required"
         });
     }
-
-    fromUserAccount  = await accountModel.findOne({
+    
+    const fromUserAccount  = await accountModel.findOne({
         _id: fromAccount
     })
-    toUserAccount  = await accountModel.findOne({
+    const toUserAccount  = await accountModel.findOne({
         _id: toAccount
     })
     
     if (!fromUserAccount || !toUserAccount) {
         return res.status(400).json({
             message: " fromAccount or toAccount not exist"
+        });
+    }
+    if  (fromUserAccount.user.toString() !== req.user._id.toString()) {
+        return res.status(403).json({
+            message: "You are not authorized to perform this transaction"
         });
     }
 
@@ -150,23 +154,35 @@ async function createTransaction(req, res) {
             message: "fromAccount or toAccount is not active"
         });
     }
-    /**
-     * 4. Derive sender balance from ledger
-    */
-    const fromAccountBalance = await fromUserAccount.getBalance()
-    if (fromAccountBalance < amount) {
-        return res.status(400).json({
-            message: `Insufficient balance in fromAccount current balance ${fromAccountBalance} and requested amount ${amount}`
-        });
-    }
+    
     
     const session = await mongoose.startSession()
     session.startTransaction() 
     let transaction;
 
     try {
+       const locked = await accountModel.updateOne({
+            _id: fromAccount,
+            locked:{$ne:true}
+       },{
+            $set:{
+                locked:true
+            }
+       },{session}) 
+        if (locked.modifiedCount !== 1) {
+            throw new Error("Account is already busy with other transaction");
+        }
         /**
-        * 5. Create transaction (PENDING)
+        * 4. Derive sender balance from ledger
+        */
+        const fromAccountBalance = await fromUserAccount.getBalance(session)
+        if (fromAccountBalance < amount) {
+        return res.status(400).json({
+            message: `Insufficient balance in fromAccount current balance ${fromAccountBalance} and requested amount ${amount}`
+        });
+    }
+         /**
+            * 5. Create transaction (PENDING)
         */
         [transaction] = await transactionModel.create([{
             fromAccount: fromAccount,
@@ -194,10 +210,16 @@ async function createTransaction(req, res) {
         /**
          * 8. Mark transaction COMPLETED
         */
-        transaction.status = "COMPLETED"
+        transaction.status = "COMPLETED"    
         /**
          * 9. Commit MongoDB session
         */
+        await accountModel.updateOne(
+            { _id: fromAccount }, 
+            { $set: {
+                 locked: false 
+                } 
+            }, { session })
         await transaction.save({session});
         await session.commitTransaction()
     } catch (error) {

@@ -14,7 +14,7 @@ const tokenBlacklistSchema = new mongoose.Schema({
 })
 
 tokenBlacklistSchema.index(
-    { blacklistedAt: 1 },
+    { blackListedAt: 1 },
     {
         expireAfterSeconds: 60 * 60 * 24 * 3
     }

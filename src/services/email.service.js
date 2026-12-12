@@ -27,7 +27,7 @@ module.exports = transporter;
 const sendEmail = async (to, subject, text, html) => {
   try {
     const info = await transporter.sendMail({
-      from: `"Interest-ing Bank" <${process.env.EMAIL_USER}>`, // sender address
+      from: `"BANK" <${process.env.EMAIL_USER}>`, // sender address
       to, // list of receivers
       subject, // Subject line
       text, // plain text body 
@@ -43,9 +43,9 @@ const sendEmail = async (to, subject, text, html) => {
 
 // to send user registration email to user
 async function sendUserRegistrationMail(userEmail, userName) {
-  const subject = 'Welcome to Interest-ing Bank!';
-  const text = `Hello ${userName},\n\nThank you for registering with Interest-ing Bank. We're excited to have you on board!\n\nBest regards,\nInterest-ing Bank Team`;
-  const html = `<p>Hello ${userName},</p><p>Thank you for registering with <strong>Interest-ing Bank</strong>. We're excited to have you on board!</p><p>Best regards,<br/>Interest-ing Bank Team</p>`;
+  const subject = 'Welcome to BANK!';
+  const text = `Hello ${userName},\n\nThank you for registering with BANK. We're excited to have you on board!\n\nBest regards,\nBANK Team`;
+  const html = `<p>Hello ${userName},</p><p>Thank you for registering with <strong>BANK</strong>. We're excited to have you on board!</p><p>Best regards,<br/>BANK Team</p>`;
   await sendEmail(userEmail, subject, text, html);
 }
 
